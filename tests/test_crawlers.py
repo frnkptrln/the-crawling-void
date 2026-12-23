@@ -135,7 +135,7 @@ def test_token_stays_out_of_recorded_errors(module, auth_mode, tmp_path, capsys)
 @pytest.mark.parametrize(
     "module, content_type, body",
     [
-        (spa_path_crawler, "text/html", '<a href="/?path=/payroll.zip&token={0}">payroll.zip</a>'),
+        (spa_path_crawler, "text/html", '<a href="/download/payroll.zip?token={0}">payroll.zip</a>'),
         (
             api_crawler,
             "application/json",
