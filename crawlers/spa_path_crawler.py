@@ -25,6 +25,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tcv import network
+from tcv.redaction import redact_secret
 
 
 REPOSITORY = "the-crawling-void"
@@ -617,14 +618,14 @@ def crawl(args, session):
             response = session.get(request_url, timeout=REQUEST_TIMEOUT, stream=True)
             response.raise_for_status()
         except requests.RequestException as exc:
-            error = {"url": current_url, "error": str(exc)}
+            error = redact_secret({"url": current_url, "error": str(exc)}, args.token)
             errors.append(error)
-            print("[!] Error: {0} ({1})".format(current_url, exc))
+            print("[!] Error: {0} ({1})".format(error["url"], error["error"]))
             continue
 
         if not is_html_response(response):
             content_type = response.headers.get("Content-Type", "")
-            skipped_non_html.append({"url": current_url, "content_type": content_type})
+            skipped_non_html.append(redact_secret({"url": current_url, "content_type": content_type}, args.token))
             response.close()
             print("[*] Skipping non-HTML route: {0} ({1})".format(current_url, content_type))
             continue
@@ -649,6 +650,7 @@ def crawl(args, session):
             args.token_param,
             seen_findings,
         )
+        page_findings = redact_secret(page_findings, args.token)
         for finding in page_findings:
             print_finding(finding)
         findings.extend(page_findings)

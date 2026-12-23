@@ -1,4 +1,10 @@
+import json
+
+import pytest
+import requests
+
 from crawlers import api_crawler, dumb_crawler, intel_harvester, spa_path_crawler
+from tcv.redaction import redact_secret
 
 
 def test_spa_links_are_same_origin_and_tokens_are_removed():
@@ -79,3 +85,71 @@ def test_intel_harvester_extracts_and_deduplicates_actor_indicators():
     emails = [item for item in findings if item["type"] == "email"]
     assert len(emails) == 1
     assert emails[0]["normalized"] == "analyst@example.org"
+
+
+LIVE_TOKEN = "eyJhbGciOiJub25l.eyJzdWIiOiJ0ZXN0In0.live-test_signature"
+
+
+class CannedAdapter(requests.adapters.BaseAdapter):
+    """Answer every request in process with one canned response."""
+
+    def __init__(self, status, content_type, body):
+        super().__init__()
+        self.canned = (status, content_type, body)
+
+    def send(self, request, **kwargs):
+        response = requests.Response()
+        response.status_code, content_type, body = self.canned
+        response.headers["Content-Type"] = content_type
+        response._content = body.encode()
+        response.url = request.url
+        response.request = request
+        return response
+
+    def close(self):
+        pass
+
+
+def crawl_canned(module, auth_mode, tmp_path, *canned):
+    patterns = tmp_path / "patterns.txt"
+    patterns.write_text("regex:[^\"'<]*payroll[^\"'<]*\n")
+    parser = module.build_parser()
+    args = parser.parse_args(
+        ["-u", "http://example.onion/?path=/", "-t", LIVE_TOKEN, "-w", str(patterns)]
+        + ["-o", str(tmp_path / "out.json"), "--auth-mode", auth_mode, "--delay", "0"]
+    )
+    session = module.build_session(parser, args)
+    session.mount("http://", CannedAdapter(*canned))
+    return module.crawl(args, session)
+
+
+@pytest.mark.parametrize("auth_mode", ["header", "query", "both"])
+@pytest.mark.parametrize("module", [spa_path_crawler, api_crawler])
+def test_token_stays_out_of_recorded_errors(module, auth_mode, tmp_path, capsys):
+    result = crawl_canned(module, auth_mode, tmp_path, 500, "text/html", "")
+    assert len(result["errors"]) == 1
+    assert "500" in result["errors"][0]["error"]
+    assert LIVE_TOKEN not in json.dumps(result) + capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "module, content_type, body",
+    [
+        (spa_path_crawler, "text/html", '<a href="/?path=/payroll.zip&token={0}">payroll.zip</a>'),
+        (
+            api_crawler,
+            "application/json",
+            '{{"files": [{{"name": "payroll.zip", "url": "http://example.onion/payroll.zip?token={0}"}}]}}',
+        ),
+    ],
+)
+def test_token_echoed_by_the_target_stays_out_of_findings(module, content_type, body, tmp_path, capsys):
+    result = crawl_canned(module, "query", tmp_path, 200, content_type, body.format(LIVE_TOKEN))
+    assert result["matches"]
+    assert LIVE_TOKEN not in json.dumps(result) + capsys.readouterr().out
+
+
+def test_redact_secret_covers_url_encoded_forms():
+    value = {"plain": "a+b/c=", "encoded": ["x?t=a%2Bb%2Fc%3D"], "count": 3}
+    assert redact_secret(value, "a+b/c=") == {"plain": "[REDACTED]", "encoded": ["x?t=[REDACTED]"], "count": 3}
+    assert redact_secret(value, None) == value
