@@ -591,6 +591,7 @@ def print_finding(finding):
 def crawl(args, session):
     proxy = session.proxies.get("https", "")
     start_url = normalize_start_url(args.url, args.token_param)
+    session.redirect_allowed = lambda target: same_origin(start_url, target)
     pattern_lines = load_pattern_lines(args.wordlist)
     patterns = compile_patterns(pattern_lines, args.pattern_mode)
 

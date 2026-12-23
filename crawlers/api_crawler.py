@@ -826,6 +826,7 @@ def prepare_graphql(args):
 
 def crawl(args, session):
     endpoint_url = normalized_endpoint(args.url, args.token_param)
+    session.redirect_allowed = lambda target: base_url_for(target) == base_url_for(endpoint_url)
     proxy = session.proxies.get("https", "")
     pattern_lines = load_pattern_lines(args.wordlist)
     patterns = compile_patterns(pattern_lines, args.pattern_mode)

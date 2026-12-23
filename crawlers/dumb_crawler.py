@@ -366,6 +366,7 @@ def print_file(entry):
 
 def crawl(args, session):
     start_url = ensure_directory_url(normalize_url(args.url))
+    session.redirect_allowed = lambda target: same_origin(start_url, target)
     proxy = session.proxies.get("https", "")
     include_regex = compile_optional_regex(args.include_regex, "--include-regex")
     exclude_regex = compile_optional_regex(args.exclude_regex, "--exclude-regex")

@@ -80,7 +80,8 @@ against live data.
 │   ├── test_crawler_network.py
 │   ├── test_crawlers.py
 │   ├── test_field_tools.py
-│   └── test_network.py
+│   ├── test_network.py
+│   └── test_redirect_scope.py
 ├── .github/workflows/ci.yml
 ├── AGENTS.md
 ├── pyproject.toml
@@ -96,7 +97,7 @@ against live data.
 - Tor SOCKS5 proxy support with a `socks5h://localhost:9050` default.
 - JWT handling through headers/cookies, query parameters, or both.
 - SPA route crawling for `?path=` navigation.
-- Same-origin breadth-first traversal to avoid unexpected off-target requests.
+- Same-origin breadth-first traversal to avoid unexpected off-target requests; a redirect that leaves the origin is recorded as an error, not followed.
 - File-looking `?path=` routes are reported but not crawled as HTML pages.
 - Tor Browser style User-Agent headers.
 - Local HTML scanning only; no automatic downloads.

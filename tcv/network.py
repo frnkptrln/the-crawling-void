@@ -11,12 +11,16 @@ which .onion name was looked up, is the failure this module exists to prevent:
 - an empty proxy is an error, not a silent direct connection; ``--direct``
   is the only way to connect without a proxy;
 - a proxied session ignores HTTP(S)_PROXY, NO_PROXY and .netrc from the
-  environment, so nothing outside the command line can reroute it.
+  environment, so nothing outside the command line can reroute it;
+- a crawler can bind its session to a scope, and a redirect that leaves the
+  scope is then refused before the new address is contacted.
 """
 
 from __future__ import annotations
 
 import argparse
+from typing import Callable
+from urllib.parse import urljoin
 
 import requests
 
@@ -26,6 +30,25 @@ REMOTE_DNS = {"socks4": "socks4a", "socks5": "socks5h"}
 
 class ProxyConfigError(ValueError):
     """The proxy setting would let a request or a DNS lookup leave unproxied."""
+
+
+class OffScopeRedirect(requests.RequestException):
+    """A response tried to redirect the crawl outside its scope."""
+
+
+class ScopedSession(requests.Session):
+    """A session that asks ``redirect_allowed`` before following a redirect."""
+
+    redirect_allowed: Callable[[str], bool] | None = None
+
+    def get_redirect_target(self, resp):
+        target = super().get_redirect_target(resp)
+        if target and self.redirect_allowed is not None:
+            absolute = urljoin(resp.url, target)
+            if not self.redirect_allowed(absolute):
+                resp.close()
+                raise OffScopeRedirect("redirect leaves the crawl scope, not followed: " + absolute)
+        return target
 
 
 def normalize_proxy(proxy: str | None) -> str:
@@ -57,11 +80,11 @@ def add_network_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def session_for(proxy: str | None, direct: bool) -> requests.Session:
+def session_for(proxy: str | None, direct: bool) -> ScopedSession:
     """A session that is proxied unless ``direct`` is set explicitly."""
     if direct and proxy is not None:
         raise ProxyConfigError("--proxy and --direct exclude each other")
-    session = requests.Session()
+    session = ScopedSession()
     if direct:
         return session
     proxy = normalize_proxy(DEFAULT_PROXY if proxy is None else proxy)
@@ -70,7 +93,7 @@ def session_for(proxy: str | None, direct: bool) -> requests.Session:
     return session
 
 
-def session_from_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> requests.Session:
+def session_from_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> ScopedSession:
     try:
         return session_for(args.proxy, args.direct)
     except ProxyConfigError as exc:

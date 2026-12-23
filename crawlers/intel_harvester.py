@@ -427,6 +427,8 @@ def print_indicator(indicator):
 
 def crawl(args, session):
     start_url = normalize_url(args.url)
+    if not args.include_external:
+        session.redirect_allowed = lambda target: same_origin(start_url, target)
     proxy = session.proxies.get("https", "")
 
     queue = [(start_url, 0)]
