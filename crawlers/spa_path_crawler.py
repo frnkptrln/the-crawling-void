@@ -659,7 +659,7 @@ def crawl(args, session):
     return {
         "repository": REPOSITORY,
         "tool": TOOL_NAME,
-        "target": start_url,
+        "target": redact_secret(start_url, args.token),
         "proxy": proxy,
         "auth_mode": args.auth_mode,
         "token_param": args.token_param,

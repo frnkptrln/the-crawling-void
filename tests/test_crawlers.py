@@ -116,13 +116,13 @@ class CannedAdapter(requests.adapters.BaseAdapter):
         pass
 
 
-def crawl_canned(module, auth_mode, tmp_path, *canned):
+def crawl_canned(module, auth_mode, tmp_path, *canned, extra=()):
     patterns = tmp_path / "patterns.txt"
     patterns.write_text("regex:[^\"'<]*payroll[^\"'<]*\n")
     parser = module.build_parser()
     args = parser.parse_args(
         ["-u", "http://example.onion/?path=/", "-t", LIVE_TOKEN, "-w", str(patterns)]
-        + ["-o", str(tmp_path / "out.json"), "--auth-mode", auth_mode, "--delay", "0"]
+        + ["-o", str(tmp_path / "out.json"), "--auth-mode", auth_mode, "--delay", "0", *extra]
     )
     session = module.build_session(parser, args)
     session.mount("http://", CannedAdapter(*canned))
@@ -182,6 +182,32 @@ def test_token_under_another_parameter_stays_off_the_console(module, body, route
     output = capsys.readouterr().out
     assert line in output.splitlines()
     assert LIVE_TOKEN not in json.dumps(result) + output
+
+
+@pytest.mark.parametrize(
+    "module, option, given, field, recorded",
+    [
+        (
+            spa_path_crawler,
+            "--url",
+            "http://example.onion/?path=/&sid=" + LIVE_TOKEN,
+            "target",
+            "http://example.onion/?path=%2F&sid=[REDACTED]",
+        ),
+        (
+            api_crawler,
+            "--url",
+            "http://example.onion/api/list?sid=" + LIVE_TOKEN,
+            "target_api",
+            "http://example.onion/api/list?sid=[REDACTED]",
+        ),
+        (api_crawler, "--root-path", "/Finance?sid=" + LIVE_TOKEN, "root_path", "/Finance?sid=[REDACTED]"),
+    ],
+)
+def test_token_in_the_start_address_stays_out_of_the_json(module, option, given, field, recorded, tmp_path, capsys):
+    result = crawl_canned(module, "header", tmp_path, 200, "text/html", "{}", extra=[option, given])
+    assert result[field] == recorded
+    assert LIVE_TOKEN not in json.dumps(result) + capsys.readouterr().out
 
 
 def test_redact_secret_covers_url_encoded_forms():
