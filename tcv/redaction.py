@@ -37,7 +37,7 @@ def redact_secret(value, secret: str | None):
     if not secret:
         return value
     if isinstance(value, str):
-        for form in (secret, quote(secret, safe=""), quote_plus(secret)):
+        for form in (secret, quote(secret, safe=""), quote_plus(secret), repr(secret)[1:-1]):
             value = value.replace(form, "[REDACTED]")
         return value
     if isinstance(value, dict):
