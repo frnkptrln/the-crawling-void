@@ -852,7 +852,7 @@ def crawl(args, session):
 
         visited.add(current_path)
         request_count += 1
-        print("[*] Querying {0}: {1}".format(args.api_mode, current_path))
+        print("[*] Querying {0}: {1}".format(args.api_mode, redact_secret(current_path, args.token)))
 
         try:
             if args.api_mode == "graphql":

@@ -91,17 +91,23 @@ LIVE_TOKEN = "eyJhbGciOiJub25l.eyJzdWIiOiJ0ZXN0In0.live-test_signature"
 
 
 class CannedAdapter(requests.adapters.BaseAdapter):
-    """Answer every request in process with one canned response."""
+    """Answer every request in process with one canned response.
 
-    def __init__(self, status, content_type, body):
+    A linked route, recognised by ``sid`` in its URL, answers with ``route_type`` if one is given.
+    """
+
+    def __init__(self, status, content_type, body, route_type=None):
         super().__init__()
         self.canned = (status, content_type, body)
+        self.route_type = route_type
 
     def send(self, request, **kwargs):
         response = requests.Response()
         response.status_code, content_type, body = self.canned
+        if self.route_type and "sid=" in request.url:
+            content_type = self.route_type
         response.headers["Content-Type"] = content_type
-        response._content = body.encode()
+        response._content, response._content_consumed = body.encode(), True
         response.url = request.url
         response.request = request
         return response
@@ -147,6 +153,35 @@ def test_token_echoed_by_the_target_stays_out_of_findings(module, content_type, 
     result = crawl_canned(module, "query", tmp_path, 200, content_type, body.format(LIVE_TOKEN))
     assert result["matches"]
     assert LIVE_TOKEN not in json.dumps(result) + capsys.readouterr().out
+
+
+SPA_ROUTE = '<a href="/?path=/Reports&sid={0}">Reports</a>'
+API_ROUTE = '{{"directories": [{{"path": "/Finance?sid={0}"}}]}}'
+
+
+@pytest.mark.parametrize(
+    "module, body, route_type, line",
+    [
+        (
+            spa_path_crawler,
+            SPA_ROUTE,
+            "text/html",
+            "[*] Crawling: http://example.onion/?path=%2FReports&sid=[REDACTED]",
+        ),
+        (
+            spa_path_crawler,
+            SPA_ROUTE,
+            "application/pdf",
+            "[*] Skipping non-HTML route: http://example.onion/?path=%2FReports&sid=[REDACTED] (application/pdf)",
+        ),
+        (api_crawler, API_ROUTE, "application/json", "[*] Querying rest: /Finance?sid=[REDACTED]"),
+    ],
+)
+def test_token_under_another_parameter_stays_off_the_console(module, body, route_type, line, tmp_path, capsys):
+    result = crawl_canned(module, "query", tmp_path, 200, "text/html", body.format(LIVE_TOKEN), route_type)
+    output = capsys.readouterr().out
+    assert line in output.splitlines()
+    assert LIVE_TOKEN not in json.dumps(result) + output
 
 
 def test_redact_secret_covers_url_encoded_forms():

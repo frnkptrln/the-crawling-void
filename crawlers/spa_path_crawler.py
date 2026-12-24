@@ -611,7 +611,7 @@ def crawl(args, session):
             time.sleep(args.delay)
 
         visited.add(current_url)
-        print("[*] Crawling: {0}".format(current_url))
+        print("[*] Crawling: {0}".format(redact_secret(current_url, args.token)))
 
         try:
             request_url = request_url_for(current_url, args.token, args.auth_mode, args.token_param)
@@ -625,9 +625,10 @@ def crawl(args, session):
 
         if not is_html_response(response):
             content_type = response.headers.get("Content-Type", "")
-            skipped_non_html.append(redact_secret({"url": current_url, "content_type": content_type}, args.token))
+            skipped = redact_secret({"url": current_url, "content_type": content_type}, args.token)
+            skipped_non_html.append(skipped)
             response.close()
-            print("[*] Skipping non-HTML route: {0} ({1})".format(current_url, content_type))
+            print("[*] Skipping non-HTML route: {0} ({1})".format(skipped["url"], skipped["content_type"]))
             continue
 
         html = response.text
