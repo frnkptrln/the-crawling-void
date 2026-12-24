@@ -210,6 +210,15 @@ def test_token_in_the_start_address_stays_out_of_the_json(module, option, given,
     assert LIVE_TOKEN not in json.dumps(result) + capsys.readouterr().out
 
 
+@pytest.mark.parametrize("line_break", ["\r", "\n"])
+@pytest.mark.parametrize("module", [spa_path_crawler, api_crawler])
+def test_token_with_a_trailing_line_break_stays_out_of_errors(module, line_break, tmp_path, capsys):
+    """The HTTP library refuses such a header before any request and quotes it in its error."""
+    result = crawl_canned(module, "header", tmp_path, 200, "text/html", "{}", extra=["--token", LIVE_TOKEN + line_break])
+    assert "[REDACTED]" in result["errors"][0]["error"]
+    assert LIVE_TOKEN not in json.dumps(result) + capsys.readouterr().out
+
+
 def test_redact_secret_covers_url_encoded_forms():
     value = {"plain": "a+b/c=", "encoded": ["x?t=a%2Bb%2Fc%3D"], "count": 3}
     assert redact_secret(value, "a+b/c=") == {"plain": "[REDACTED]", "encoded": ["x?t=[REDACTED]"], "count": 3}

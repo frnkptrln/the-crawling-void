@@ -33,6 +33,7 @@ def redact_text(text: str) -> str:
 
 def redact_secret(value, secret: str | None):
     """Remove a known secret from every string in ``value``, whatever key carries it."""
+    secret = (secret or "").strip()  # a token read from a file can carry a line break
     if not secret:
         return value
     if isinstance(value, str):
