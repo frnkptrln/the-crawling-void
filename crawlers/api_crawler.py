@@ -25,6 +25,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tcv import network
+from tcv.redaction import redact_secret
 
 
 REPOSITORY = "the-crawling-void"
@@ -851,7 +852,7 @@ def crawl(args, session):
 
         visited.add(current_path)
         request_count += 1
-        print("[*] Querying {0}: {1}".format(args.api_mode, current_path))
+        print("[*] Querying {0}: {1}".format(args.api_mode, redact_secret(current_path, args.token)))
 
         try:
             if args.api_mode == "graphql":
@@ -859,9 +860,9 @@ def crawl(args, session):
             else:
                 data = request_rest(session, endpoint_url, current_path, args)
         except (requests.RequestException, ValueError, RuntimeError, json.JSONDecodeError) as exc:
-            error = {"api_path": current_path, "error": str(exc)}
+            error = redact_secret({"api_path": current_path, "error": str(exc)}, args.token)
             errors.append(error)
-            print("[!] Error: {0} ({1})".format(current_path, exc))
+            print("[!] Error: {0} ({1})".format(error["api_path"], error["error"]))
             continue
 
         directories, files = extract_api_records(data, current_path, patterns, options)
@@ -878,20 +879,22 @@ def crawl(args, session):
                 if key in seen_findings:
                     continue
                 seen_findings.add(key)
-                finding = make_finding(pattern, record, current_path, endpoint_url, args, proxy)
+                finding = redact_secret(
+                    make_finding(pattern, record, current_path, endpoint_url, args, proxy), args.token
+                )
                 print_finding(finding)
                 findings.append(finding)
 
     return {
         "repository": REPOSITORY,
         "tool": TOOL_NAME,
-        "target_api": endpoint_url,
+        "target_api": redact_secret(endpoint_url, args.token),
         "api_mode": args.api_mode,
         "method": "POST" if args.api_mode == "graphql" else args.method,
         "auth_mode": args.auth_mode,
         "token_param": args.token_param,
         "path_param": args.path_param,
-        "root_path": args.root_path,
+        "root_path": redact_secret(args.root_path, args.token),
         "proxy": proxy,
         "generated_at_unix": int(time.time()),
         "token_supplied": bool(args.token),

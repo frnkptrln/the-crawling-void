@@ -25,6 +25,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tcv import network
+from tcv.redaction import redact_secret
 
 
 REPOSITORY = "the-crawling-void"
@@ -610,23 +611,24 @@ def crawl(args, session):
             time.sleep(args.delay)
 
         visited.add(current_url)
-        print("[*] Crawling: {0}".format(current_url))
+        print("[*] Crawling: {0}".format(redact_secret(current_url, args.token)))
 
         try:
             request_url = request_url_for(current_url, args.token, args.auth_mode, args.token_param)
             response = session.get(request_url, timeout=REQUEST_TIMEOUT, stream=True)
             response.raise_for_status()
         except requests.RequestException as exc:
-            error = {"url": current_url, "error": str(exc)}
+            error = redact_secret({"url": current_url, "error": str(exc)}, args.token)
             errors.append(error)
-            print("[!] Error: {0} ({1})".format(current_url, exc))
+            print("[!] Error: {0} ({1})".format(error["url"], error["error"]))
             continue
 
         if not is_html_response(response):
             content_type = response.headers.get("Content-Type", "")
-            skipped_non_html.append({"url": current_url, "content_type": content_type})
+            skipped = redact_secret({"url": current_url, "content_type": content_type}, args.token)
+            skipped_non_html.append(skipped)
             response.close()
-            print("[*] Skipping non-HTML route: {0} ({1})".format(current_url, content_type))
+            print("[*] Skipping non-HTML route: {0} ({1})".format(skipped["url"], skipped["content_type"]))
             continue
 
         html = response.text
@@ -649,6 +651,7 @@ def crawl(args, session):
             args.token_param,
             seen_findings,
         )
+        page_findings = redact_secret(page_findings, args.token)
         for finding in page_findings:
             print_finding(finding)
         findings.extend(page_findings)
@@ -656,7 +659,7 @@ def crawl(args, session):
     return {
         "repository": REPOSITORY,
         "tool": TOOL_NAME,
-        "target": start_url,
+        "target": redact_secret(start_url, args.token),
         "proxy": proxy,
         "auth_mode": args.auth_mode,
         "token_param": args.token_param,

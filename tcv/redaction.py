@@ -1,5 +1,5 @@
 import re
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, quote_plus, urlencode, urlsplit, urlunsplit
 
 SENSITIVE_KEYS = {"token", "auth", "authorization", "key", "apikey", "jwt", "session"}
 
@@ -29,3 +29,19 @@ def redact_text(text: str) -> str:
         r"\1[REDACTED]",
         redacted,
     )
+
+
+def redact_secret(value, secret: str | None):
+    """Remove a known secret from every string in ``value``, whatever key carries it."""
+    secret = (secret or "").strip()  # a token read from a file can carry a line break
+    if not secret:
+        return value
+    if isinstance(value, str):
+        for form in (secret, quote(secret, safe=""), quote_plus(secret), repr(secret)[1:-1]):
+            value = value.replace(form, "[REDACTED]")
+        return value
+    if isinstance(value, dict):
+        return {key: redact_secret(item, secret) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_secret(item, secret) for item in value]
+    return value

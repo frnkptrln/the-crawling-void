@@ -29,7 +29,7 @@ def test_phantom_diff(tmp_path):
     old.write_text(json.dumps({"urls": ["a", "b"]}))
     new.write_text(json.dumps({"urls": ["b", "c"]}))
     output = tmp_path / "diff.json"
-    run([sys.executable, "tools/phantom_diff.py", str(old), str(new), "--output", str(output)])
+    run([sys.executable, "tools/phantom_diff.py", str(old), str(new), "--output", str(output), "--markdown", str(tmp_path / "diff.md")])
     diff = json.loads(output.read_text())
     assert diff["added"] == ["c"]
     assert diff["removed"] == ["a"]
@@ -98,7 +98,7 @@ def test_abyssal_mapper_html_entities_do_not_duplicate_graph_nodes(tmp_path):
     source.write_text('<a href="https://example.test/?a=1&amp;b=2">link</a>')
     output = tmp_path / "graph.json"
     graphml = tmp_path / "graph.graphml"
-    run(["python", "tools/abyssal_mapper.py", "--html", str(source), "--output", str(output), "--graphml", str(graphml)])
+    run([sys.executable, "tools/abyssal_mapper.py", "--html", str(source), "--output", str(output), "--graphml", str(graphml)])
     assert json.loads(output.read_text())["nodes"] == ["https://example.test/?a=1&b=2"]
     namespace = {"g": "http://graphml.graphdrawing.org/xmlns"}
     labels = [node.text for node in ET.parse(graphml).findall(".//g:data", namespace)]
