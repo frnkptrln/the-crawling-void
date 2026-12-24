@@ -158,6 +158,10 @@ def main():
     allowed_hosts = {value.lower().rstrip(".") for value in args.allowed_host}
     # Only a URL seed goes to the network; local inputs never need a session.
     session = session_from_args(parser, args) if args.url else None
+    if session:
+        session.redirect_allowed = lambda target: (
+            args.include_external or normalized_host(target) == root_host
+        ) and host_allowed(target, allowed_hosts)
     pages = 0
     while queue and pages < args.max_pages:
         url, depth, parent = queue.popleft()
